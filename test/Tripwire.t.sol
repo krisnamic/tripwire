@@ -194,4 +194,36 @@ contract TripwireTest is Test {
         _react(_log(thief, THRESHOLD));
         assertEq(system.callbackCount(), 2);
     }
+
+    function test_sweepAuth() public {
+        vm.expectPartialRevert(AbstractPayer.NotAuthorized.selector);
+        vm.prank(stranger);
+        vaultA.sweep(address(tripwire), 1);
+
+        vm.expectPartialRevert(AbstractCallback.CallbackNotAuthorized.selector);
+        vm.prank(proxy);
+        vaultA.sweep(stranger, 1);
+
+        vm.expectRevert("not owner");
+        vm.prank(stranger);
+        vaultA.withdraw(address(token), 1);
+
+        IReactive.LogRecord memory log_ = _log(thief, THRESHOLD);
+        vm.expectPartialRevert(AbstractPayer.NotAuthorized.selector);
+        vm.prank(stranger);
+        tripwire.react(log_);
+
+        vm.startPrank(stranger);
+        vm.expectRevert(Tripwire.NotOwner.selector);
+        tripwire.watch(address(token), 1);
+        vm.expectRevert(Tripwire.NotOwner.selector);
+        tripwire.setAllowed(stranger, true);
+        vm.expectRevert(Tripwire.NotOwner.selector);
+        tripwire.addVault(1, stranger);
+        vm.expectRevert(Tripwire.NotOwner.selector);
+        tripwire.setArmed(false);
+        vm.stopPrank();
+
+        assertEq(token.balanceOf(address(vaultA)), 700e18);
+    }
 }
