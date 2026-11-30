@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tripwire</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0b0d12; color: #e8eaf0; font: 20px/1.5 system-ui, sans-serif; max-width: 1240px; margin: 0 auto; padding: 40px 32px; }
+  header { display: flex; align-items: center; gap: 24px; }
+  h1 { font-size: 56px; letter-spacing: -1px; }
+  h2 { font-size: 16px; text-transform: uppercase; letter-spacing: 2px; color: #8a91a5; margin-bottom: 12px; }
+  .tag { color: #a9afc0; font-size: 24px; margin: 4px 0 32px; }
+  .badge { font-size: 24px; font-weight: 700; padding: 6px 20px; border-radius: 999px; background: #2a2f3d; }
+  .badge.armed { background: #0f3d26; color: #4ade80; }
+  .badge.tripped { background: #4a1418; color: #ff6b6b; }
+  #cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .card { background: #151923; border: 1px solid #252b3a; border-radius: 14px; padding: 22px; }
+  .addr { font: 14px ui-monospace, monospace; color: #8a91a5; overflow-wrap: anywhere; }
+  .big { font-size: 38px; font-weight: 700; margin-top: 10px; }
+  .sub { color: #a9afc0; }
+  section { margin-top: 36px; }
+  button { font: 700 22px system-ui, sans-serif; padding: 14px 32px; border-radius: 12px; border: 0; background: #e5484d; color: #fff; cursor: pointer; }
+  button:disabled { background: #2a2f3d; color: #6b7285; cursor: not-allowed; }
+  #hint { display: inline-block; margin-left: 20px; color: #e0b34a; overflow-wrap: anywhere; }
+  code { font-family: ui-monospace, monospace; color: #e8eaf0; }
+  ul { list-style: none; padding: 0; }
+  li { display: grid; grid-template-columns: 1fr 140px 180px; padding: 12px 0; border-bottom: 1px solid #252b3a; font-size: 24px; color: #6b7285; }
+  li.done { color: #e8eaf0; }
+  li.done span:nth-child(2) { color: #4ade80; font-weight: 700; }
+  a { color: #7aa7ff; font-family: ui-monospace, monospace; font-size: 0.8em; }
+  #last li { font-size: 18px; padding: 6px 0; color: #a9afc0; }
+</style>
+
+<header><h1>Tripwire</h1><span id="badge" class="badge">…</span></header>
+<p class="tag">One suspicious transfer out of your wallet on Base Sepolia sweeps your vaults on other chains to cold storage.</p>
+<main id="cards"></main>
+<section><button id="steal">Simulate theft</button><span id="hint"></span></section>
+<section><h2>Live timeline</h2><ul id="timeline"></ul></section>
+<section><h2>Last recorded run</h2><ul id="last"></ul></section>
+
+<script type="module">
+import { createPublicClient, createWalletClient, custom, http, parseAbi, parseEther, formatEther, isAddressEqual } from 'https://esm.sh/viem@2.58.8'
+
+const d = await (await fetch('../deployments.json')).json()
+const abi = parseAbi([
+  'function armed() view returns (bool)',
+  'function threshold(address) view returns (uint256)',
+  'function allowed(address) view returns (bool)',
+  'function balanceOf(address) view returns (uint256)',
+  'function transfer(address, uint256) returns (bool)',
+  'event Transfer(address indexed from, address indexed to, uint256 value)',
+  'event Tripped(address indexed token, address indexed to, uint256 amount, uint256 originTxHash)',
+  'event Swept(uint256 indexed originTxHash, address indexed token, uint256 amount)',
+])
+const NAMES = { 84532: 'Base Sepolia', 1301: 'Unichain Sepolia', 11155111: 'Ethereum Sepolia' }
+const TX = {
+  84532: 'https://sepolia.basescan.org/tx/',
+  1301: 'https://sepolia.uniscan.xyz/tx/',
+  11155111: 'https://sepolia.etherscan.io/tx/',
+  lasna: 'https://lasna.reactscan.net/tx/',
+}
+
+const client = rpc => createPublicClient({ transport: http(rpc, { timeout: 3000, retryCount: 0 }) })
+const origin = { client: client(d.origin.rpc) }
+const lasna = { client: client(d.lasnaRpc) }
+for (const v of d.vaults) v.client = client(v.rpc)
+const s = { events: new Map() }
+const $ = id => document.getElementById(id)
+const read = (c, address, functionName, args) => c.client.readContract({ address, abi, functionName, args })
+
+// The cursor only advances once every log in the range is handled, so a failed tick rescans it.
+async function scan(c, address, eventName, args, each) {
+  const head = await c.client.getBlockNumber({ cacheTime: 0 })
+  c.next ??= head
+  if (c.next > head) return
+  // Base Sepolia's RPC rejects ranges over 200 blocks, Unichain's over 1000 or past head.
+  const toBlock = head < c.next + 100n ? head : c.next + 100n
+  for (const l of await c.client.getContractEvents({ address, abi, eventName, args, fromBlock: c.next, toBlock })) await each(l)
+  c.next = toBlock + 1n
+}
+
+function mark(who, originTxHash, tx) {
+  const k = who + BigInt(originTxHash)
+  const e = s.events.get(k) ?? { t: performance.now() }
+  e.tx ??= tx
+  s.events.set(k, e)
+}
+
+async function pollOrigin() {
+  s.walletBal = await read(origin, d.origin.token, 'balanceOf', [d.wallet])
+  await scan(origin, d.origin.token, 'Transfer', { from: d.wallet }, async l => {
+    const [min, ok] = await Promise.all([
+      read(lasna, d.tripwire, 'threshold', [d.origin.token]),
+      read(lasna, d.tripwire, 'allowed', [l.args.to]),
+    ])
+    if (s.live && min > 0n && l.args.value >= min && !ok) {
+      s.live = false
+      s.trip = { hash: l.transactionHash, t: performance.now() }
+    }
+  })
+}
+
+async function pollLasna() {
+  ;[s.armed, s.threshold] = await Promise.all([
+    read(lasna, d.tripwire, 'armed'),
+    read(lasna, d.tripwire, 'threshold', [d.origin.token]),
+  ])
+  // Latched, not read live: Lasna can disarm before this page sees the transfer.
+  if (s.armed) s.live = true
+  await scan(lasna, d.tripwire, 'Tripped', undefined, l => mark('lasna', l.args.originTxHash, l.transactionHash))
+}
+
+async function pollVault(v) {
+  const prev = v.bal
+  ;[v.bal, v.coldBal] = await Promise.all([
+    read(v, v.token, 'balanceOf', [v.vault]),
+    read(v, v.token, 'balanceOf', [d.cold]),
+  ])
+  try {
+    await scan(v, v.vault, 'Swept', undefined, l => mark(v.name, l.args.originTxHash, l.transactionHash))
+  } catch {
+    if (s.trip && prev > 0n && v.bal === 0n) mark(v.name, s.trip.hash)
+  }
+}
+
+const fmt = x => x === undefined ? '…' : Number(formatEther(x)).toLocaleString('en-US', { maximumFractionDigits: 2 })
+const link = (base, tx) => `<a href="${base}${tx}" target="_blank" rel="noopener">${tx.slice(0, 10)}…</a>`
+const row = (label, e, base) => `<li class="${e ? 'done' : ''}"><span>${label}</span>
+  <span>${e ? (Math.max(0, e.t - s.trip.t) / 1000).toFixed(1) + ' s' : 'waiting…'}</span>
+  <span>${e?.tx ? link(base, e.tx) : ''}</span></li>`
+
+function render() {
+  if (s.armed !== undefined) {
+    $('badge').textContent = s.armed ? 'ARMED' : 'TRIPPED'
+    $('badge').className = 'badge ' + (s.armed ? 'armed' : 'tripped')
+  }
+  $('cards').innerHTML = `<div class="card"><h2>Watched wallet · ${NAMES[d.origin.chainId]}</h2>
+    <div class="addr">${d.wallet}</div>
+    <div class="big">${fmt(s.walletBal)} tUSD</div>
+    <div class="sub">trips at ≥ ${fmt(s.threshold)} tUSD</div></div>` +
+    d.vaults.map(v => `<div class="card"><h2>Vault · ${NAMES[v.chainId]}</h2>
+    <div class="addr">${v.vault}</div>
+    <div class="big">${fmt(v.bal)}</div>
+    <div class="sub">cold storage: ${fmt(v.coldBal)}</div>
+    <div class="addr">${d.cold}</div></div>`).join('')
+  $('timeline').innerHTML = s.trip
+    ? row(`Transfer out on ${NAMES[d.origin.chainId]}`, { t: s.trip.t, tx: s.trip.hash }, TX[d.origin.chainId]) +
+      row('Tripwire reacted on Lasna', s.events.get('lasna' + BigInt(s.trip.hash)), TX.lasna) +
+      d.vaults.map(v => row(`Swept on ${NAMES[v.chainId]}`, s.events.get(v.name + BigInt(s.trip.hash)), TX[v.chainId])).join('')
+    : '<li><span>Watching for a transfer out of the wallet…</span></li>'
+}
+
+const f = d.firstTrip
+if (f) $('last').innerHTML =
+  `<li><span>Transfer out on ${NAMES[d.origin.chainId]}</span><span></span><span>${link(TX[d.origin.chainId], f.origin)}</span></li>
+   <li><span>Tripwire reacted on Lasna</span><span></span><span>${link(TX.lasna, f.reactive)}</span></li>` +
+  d.vaults.map(v => `<li><span>Swept on ${NAMES[v.chainId]}</span><span>${f.sweeps[v.name].seconds} s</span>
+    <span>${link(TX[v.chainId], f.sweeps[v.name].tx)}</span></li>`).join('')
+
+if (window.ethereum) {
+  $('steal').onclick = async () => {
+    let warn = ''
+    try {
+      const chain = {
+        id: d.origin.chainId,
+        name: NAMES[d.origin.chainId],
+        nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+        rpcUrls: { default: { http: [d.origin.rpc] } },
+      }
+      const wallet = createWalletClient({ chain, transport: custom(window.ethereum) })
+      const [account] = await wallet.requestAddresses()
+      if (!isAddressEqual(account, d.wallet)) warn = `Connected account ${account} is not the watched wallet; its transfer will not trip anything. `
+      $('hint').textContent = warn
+      await wallet.switchChain({ id: chain.id }).catch(() => wallet.addChain({ chain }))
+      const hash = await wallet.writeContract({
+        account,
+        address: d.origin.token,
+        abi,
+        functionName: 'transfer',
+        args: ['0x000000000000000000000000000000000000dEaD', parseEther('500')],
+      })
+      $('hint').textContent = warn + `Sent ${hash}`
+    } catch (e) {
+      $('hint').textContent = warn + (e.shortMessage ?? e.message)
+    }
+  }
+} else {
+  $('steal').disabled = true
+  $('hint').innerHTML = 'No browser wallet found. Run <code>./trip.sh</code> in a terminal instead.'
+}
+
+for (;;) {
+  await Promise.allSettled([pollOrigin(), pollLasna(), ...d.vaults.map(pollVault)])
+  render()
+  await new Promise(r => setTimeout(r, 1000))
+}
+</script>
+</html>
