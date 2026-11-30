@@ -160,4 +160,38 @@ contract TripwireTest is Test {
         _deliver(0);
         assertEq(token.balanceOf(cold), 1000e18);
     }
+
+    function test_ignores() public {
+        IReactive.LogRecord memory log_ = _log(thief, THRESHOLD - 1);
+        _react(log_);
+
+        tripwire.setAllowed(friend, true);
+        _react(_log(friend, THRESHOLD));
+
+        log_ = _log(thief, THRESHOLD);
+        log_.data = "";
+        _react(log_);
+
+        log_ = _log(thief, THRESHOLD);
+        log_.chainId = ORIGIN + 1;
+        _react(log_);
+
+        log_ = _log(thief, THRESHOLD);
+        log_.data = abi.encode(THRESHOLD, uint256(0));
+        _react(log_);
+
+        log_ = _log(thief, THRESHOLD);
+        log_.contractAddress = address(new MockToken());
+        _react(log_);
+
+        log_ = _log(thief, THRESHOLD);
+        log_.topic1 = uint256(uint160(stranger));
+        _react(log_);
+
+        assertEq(system.callbackCount(), 0);
+        assertTrue(tripwire.armed());
+
+        _react(_log(thief, THRESHOLD));
+        assertEq(system.callbackCount(), 2);
+    }
 }
