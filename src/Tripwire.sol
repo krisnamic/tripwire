@@ -56,5 +56,21 @@ contract Tripwire is AbstractReactive {
         armed = armed_;
     }
 
-    function react(LogRecord calldata log_) external onlySystem {}
+    // Non-matches return instead of reverting: reverted react calls are still billed.
+    function react(LogRecord calldata log_) external onlySystem {
+        if (!armed) return;
+        // ERC-721 Transfer shares topic0 but carries no data.
+        if (log_.data.length != 32) return;
+        if (log_.chainId != originChainId || log_.topic1 != uint256(uint160(wallet))) return;
+        address token = log_.contractAddress;
+        uint256 min = threshold[token];
+        if (min == 0) return;
+        uint256 amount = abi.decode(log_.data, (uint256));
+        if (amount < min) return;
+        address to = address(uint160(log_.topic2));
+        if (allowed[to]) return;
+
+        armed = false;
+        emit Tripped(token, to, amount, log_.txHash);
+    }
 }
