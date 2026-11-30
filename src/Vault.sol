@@ -31,4 +31,10 @@ contract Vault is AbstractCallback {
             if (ok) emit Swept(originTxHash, token, bal);
         }
     }
+
+    function withdraw(address token, uint256 amount) external {
+        require(msg.sender == owner, "not owner");
+        (bool ok,) = token.call(abi.encodeWithSelector(IERC20.transfer.selector, owner, amount));
+        require(ok, "transfer failed");
+    }
 }
