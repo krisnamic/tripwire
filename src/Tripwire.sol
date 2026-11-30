@@ -2,6 +2,8 @@
 pragma solidity ^0.8.29;
 
 import {AbstractReactive} from "@reactive/src/base/AbstractReactive.sol";
+import {ISystemContract} from "@reactive/src/interfaces/ISystemContract.sol";
+import {Vault} from "./Vault.sol";
 
 contract Tripwire is AbstractReactive {
     struct Dest {
@@ -72,5 +74,13 @@ contract Tripwire is AbstractReactive {
 
         armed = false;
         emit Tripped(token, to, amount, log_.txHash);
+        for (uint256 i; i < vaults.length; i++) {
+            Dest memory v = vaults[i];
+            SYSTEM.requestCallbackV_1_0(
+                ISystemContract.CallbackConfiguration_V_1_0(
+                    v.chainId, v.addr, 1_000_000, abi.encodeCall(Vault.sweep, (address(0), log_.txHash))
+                )
+            );
+        }
     }
 }
