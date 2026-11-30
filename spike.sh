@@ -14,6 +14,13 @@ WALLET=$(cast wallet address "${K[@]}")
 echo "wallet   $WALLET"
 for r in $BASE $UNI $LASNA; do echo "balance  $(cast from-wei "$(cast balance "$WALLET" --rpc-url $r)") on $r"; done
 
+if [ "$(cast balance "$WALLET" --rpc-url $LASNA)" -lt 250000000000000000 ]; then
+  echo "converting 0.0028 Base Sepolia ETH to 0.28 lREACT..."
+  cast send 0x2afaFD298b23b62760711756088F75B7409f5967 --value 0.0028ether --rpc-url $BASE "${K[@]}" >/dev/null
+  for _ in $(seq 60); do [ "$(cast balance "$WALLET" --rpc-url $LASNA)" -ge 250000000000000000 ] && break; sleep 2; done
+  echo "balance  $(cast from-wei "$(cast balance "$WALLET" --rpc-url $LASNA)") lREACT"
+fi
+
 deploy() { forge create --broadcast --json --rpc-url "$1" "${K[@]}" "${@:2}" | jq -r .deployedTo; }
 
 TOKEN=$(deploy $BASE src/MockToken.sol:MockToken);                                   echo "token    $TOKEN (Base Sepolia)"
