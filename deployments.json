@@ -1,0 +1,41 @@
+{
+  "wallet": "0xA214E5ED8F4a6B151922Df94EA55954e090053b1",
+  "cold": "0xF9b65b31A9b016c5712037767DA63FA07bBb7d91",
+  "origin": {
+    "chainId": 84532,
+    "rpc": "https://sepolia.base.org",
+    "token": "0x032c92899731aE7d6F7B3DD5E31cd75279c6aD96"
+  },
+  "tripwire": "0x4b2744c4f9F3006dAf1e1a24E35Da7484c6A0a04",
+  "vaults": [
+    {
+      "name": "uni",
+      "chainId": 1301,
+      "rpc": "https://sepolia.unichain.org",
+      "vault": "0x91B7a8eeaFf12be9D7F224d8C549C9F55aD7A7Aa",
+      "token": "0x4b2744c4f9F3006dAf1e1a24E35Da7484c6A0a04"
+    },
+    {
+      "name": "eth",
+      "chainId": 11155111,
+      "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
+      "vault": "0xc1E883B6DE36F1baf1e268DaFEbEfdAb2A4Ff1A1",
+      "token": "0x179D590e5D24b1B4b5107c6965E63Ea5Ecd29D4a"
+    }
+  ],
+  "lasnaRpc": "https://lasna-rpc.rnk.dev/",
+  "firstTrip": {
+    "origin": "0x4792e49dcf02c5356e3467703b605d9e0cc1253241de7a0b8da8d48fe1acc1ca",
+    "reactive": "0x77b76a2d82cd0c8d418e63bb161ee082b85fa66afe9250f3a1a38bac8c53d4ed",
+    "sweeps": {
+      "uni": {
+        "tx": "0x0eb529708193b7ab0388c88a9f1e55ae2d0eb84139e7c19f2ef38447db32bb2b",
+        "seconds": 3
+      },
+      "eth": {
+        "tx": "0x94c2d17d9e73a5cf5926d03e8861f1728e6c5483ad89ca9dd04a50ef5febbda9",
+        "seconds": 6
+      }
+    }
+  }
+}
