@@ -4,39 +4,139 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tripwire</title>
 <style>
+  :root { --bg: #0a0c11; --card: #12151d; --line: #2a3041; --text: #e9ecf3; --muted: #a3abbe; --dim: #838ca4; --alert: #ff6b6b; --safe: #3dd6a3; --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
   * { box-sizing: border-box; margin: 0; }
-  body { background: #0b0d12; color: #e8eaf0; font: 20px/1.5 system-ui, sans-serif; max-width: 1240px; margin: 0 auto; padding: 40px 32px; }
-  header { display: flex; align-items: center; gap: 24px; }
-  h1 { font-size: 56px; letter-spacing: -1px; }
-  h2 { font-size: 16px; text-transform: uppercase; letter-spacing: 2px; color: #8a91a5; margin-bottom: 12px; }
-  .tag { color: #a9afc0; font-size: 24px; margin: 4px 0 32px; }
-  .badge { font-size: 24px; font-weight: 700; padding: 6px 20px; border-radius: 999px; background: #2a2f3d; }
-  .badge.armed { background: #0f3d26; color: #4ade80; }
-  .badge.tripped { background: #4a1418; color: #ff6b6b; }
-  #cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-  .card { background: #151923; border: 1px solid #252b3a; border-radius: 14px; padding: 22px; }
-  .addr { font: 14px ui-monospace, monospace; color: #8a91a5; overflow-wrap: anywhere; }
-  .big { font-size: 38px; font-weight: 700; margin-top: 10px; }
-  .sub { color: #a9afc0; }
-  section { margin-top: 36px; }
-  button { font: 700 22px system-ui, sans-serif; padding: 14px 32px; border-radius: 12px; border: 0; background: #e5484d; color: #fff; cursor: pointer; }
-  button:disabled { background: #2a2f3d; color: #6b7285; cursor: not-allowed; }
-  #hint { display: inline-block; margin-left: 20px; color: #e0b34a; overflow-wrap: anywhere; }
-  code { font-family: ui-monospace, monospace; color: #e8eaf0; }
+  html { font-size: clamp(15px, 1.25vw, 20px); }
+  body { background: var(--bg); color: var(--text); font: 1rem/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif; max-width: 78rem; margin: 0 auto; padding: 1.75rem 2rem 2rem; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem; }
+  h1 { font-size: 2rem; letter-spacing: -.03em; line-height: 1.1; }
+  h2, h3 { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+  .tag, .chain { color: var(--muted); }
+  .chain { font-size: .85rem; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  a { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+  a:hover { color: var(--text); text-decoration-style: solid; }
+  .mono { font: .8rem var(--mono); color: var(--muted); white-space: nowrap; }
+  :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 3px; }
   ul { list-style: none; padding: 0; }
-  li { display: grid; grid-template-columns: 1fr 140px 180px; padding: 12px 0; border-bottom: 1px solid #252b3a; font-size: 24px; color: #6b7285; }
-  li.done { color: #e8eaf0; }
-  li.done span:nth-child(2) { color: #4ade80; font-weight: 700; }
-  a { color: #7aa7ff; font-family: ui-monospace, monospace; font-size: 0.8em; }
-  #last li { font-size: 18px; padding: 6px 0; color: #a9afc0; }
+
+  #flow { display: grid; grid-template-columns: 1.1fr 4.5rem 1.1fr 4.5rem 1fr 4.5rem 1.1fr; margin-top: 1.75rem; min-height: 16.5rem; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: .9rem; padding: 1.1rem 1.25rem; display: flex; flex-direction: column; gap: .15rem; min-width: 0; transition: border-color .4s, box-shadow .4s, opacity .4s; }
+  .node.hot { border-color: var(--alert); box-shadow: 0 0 0 1px var(--alert), 0 0 2.2rem -.6rem var(--alert); animation: hit .7s ease-out; }
+  .node.safe { border-color: var(--safe); box-shadow: 0 0 0 1px var(--safe), 0 0 2.2rem -.6rem var(--safe); animation: hit .7s ease-out; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+  .state { font-size: .8rem; color: var(--dim); white-space: nowrap; }
+  .hot .state { color: var(--alert); }
+  .safe .state, .swept .state { color: var(--safe); }
+  .num { font-size: 2.3rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; margin: auto 0; }
+  .num small { font-size: 1rem; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+  .badge { align-self: flex-start; display: inline-flex; align-items: center; gap: .6rem; margin: auto 0 .5rem; font-size: 1.6rem; font-weight: 800; letter-spacing: .06em; line-height: 1.1; color: var(--dim); }
+  .badge::before { content: ''; width: .7rem; height: .7rem; border-radius: 50%; background: currentColor; }
+  .badge.armed { color: var(--safe); }
+  .badge.armed::before { animation: beat 2s ease-in-out infinite; }
+  .badge.tripped { color: var(--alert); }
+  .rule { font-size: .9rem; color: var(--muted); margin-bottom: auto; }
+  .rule b { color: var(--text); }
+  .vaults { display: flex; flex-direction: column; margin: -.4rem 0; min-width: 0; }
+  .slot { flex: 1; display: flex; padding: .4rem 0; min-width: 0; }
+  .vault { flex: 1; padding: .8rem 1.1rem; }
+  .vault .num { font-size: 1.6rem; }
+  .vault .foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 .5rem; margin-top: auto; }
+  .vault.swept .num { color: var(--dim); }
+  .cold { margin: auto 0; }
+  .cold li { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; padding: .35rem 0; font-size: .85rem; color: var(--muted); }
+  .cold li + li { border-top: 1px solid var(--line); }
+  .cold b { font-size: 1.35rem; font-variant-numeric: tabular-nums; color: var(--text); }
+  .cold .safe b { color: var(--safe); }
+  .flash { animation: flash 1.4s ease-out; }
+
+  /* The fork wires share the vault column's negative margin so 25%/75% lands on each vault's centre. */
+  .link { position: relative; }
+  .fork { margin: -.4rem 0; }
+  .link svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  path { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: stroke .4s; }
+  .v, path.fx { display: none; }
+  .watch .fx.h { display: inline; stroke: var(--muted); stroke-dasharray: 14 86; animation: travel 2.6s linear infinite; }
+  .hot path { stroke: var(--alert); }
+  .hot.run path { stroke: #7a3a40; }
+  .hot.run .fx.h { display: inline; stroke: var(--alert); stroke-dasharray: 6 6; animation: dash .5s linear infinite; }
+  .safe path { stroke: var(--safe); }
+
+  section { margin-top: 1.75rem; }
+  .live { display: grid; grid-template-columns: minmax(0, 40rem) 1fr; gap: .4rem 3rem; }
+  .live h2 { grid-column: 1 / -1; }
+  #summary { grid-area: 2 / 2; align-self: center; text-align: right; font-size: 1.7rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
+  #summary.hot { color: var(--alert); }
+  #summary.safe { color: var(--safe); }
+  #timeline li { position: relative; display: grid; grid-template-columns: 1.5rem 1fr 6rem 7rem; align-items: center; gap: 0 1rem; padding: .6rem 0; font-size: 1.1rem; color: var(--dim); }
+  #timeline li:not(:first-child)::before { content: ''; position: absolute; left: calc(.75rem - 1px); width: 2px; top: calc(-50% + .7rem); bottom: calc(50% + .7rem); background: var(--line); }
+  #timeline li.done { color: var(--text); }
+  #timeline li.done:not(:first-child)::before { background: var(--dim); }
+  #timeline .chain { margin-left: .6rem; }
+  .dot { justify-self: center; width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: .7rem; font-weight: 800; color: var(--bg); }
+  .done .dot { background: var(--alert); border-color: var(--alert); }
+  .done .dot::before { content: '✓'; }
+  .done.sweep .dot { background: var(--safe); border-color: var(--safe); }
+  .active .dot { border-color: var(--alert); border-top-color: transparent; animation: spin .8s linear infinite; }
+  .idle .dot { border-color: var(--dim); animation: beat 2s ease-in-out infinite; }
+  .secs { text-align: right; font-variant-numeric: tabular-nums; }
+  .done .secs { font-weight: 700; }
+  .tx { text-align: right; }
+
+  footer { display: flex; flex-wrap: wrap; gap: 0 3rem; margin-top: 1rem; }
+  footer section:first-child { flex: 1 1 36rem; }
+  footer h2 { margin-bottom: .5rem; }
+  #last { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem 1rem; }
+  #last li { display: grid; font-size: .85rem; color: var(--muted); }
+  #last .chain { color: var(--dim); }
+  .demo { margin-left: auto; text-align: right; max-width: 22rem; }
+  button { font: 600 .9rem system-ui, sans-serif; padding: .5rem 1rem; border-radius: .5rem; border: 1px solid var(--alert); background: none; color: var(--alert); cursor: pointer; }
+  button:hover:enabled { background: var(--alert); color: var(--bg); }
+  button:disabled { border-color: var(--line); color: var(--dim); cursor: not-allowed; }
+  #hint { margin-top: .5rem; font-size: .8rem; color: var(--dim); overflow-wrap: anywhere; }
+  code { font-family: var(--mono); color: var(--muted); }
+
+  @keyframes travel { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+  @keyframes dash { from { stroke-dashoffset: 12; } to { stroke-dashoffset: 0; } }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  @keyframes beat { 50% { opacity: .35; } }
+  @keyframes flash { from { color: #fff; text-shadow: 0 0 1.2rem #fff; } }
+  @keyframes hit { from { transform: scale(1.03); } }
+
+  @media (max-width: 760px) {
+    body { padding: 1.25rem 1rem; }
+    #flow { grid-template-columns: minmax(0, 1fr); }
+    .link { height: 2.5rem; }
+    .fork { margin: 0 -.4rem; }
+    .vaults { flex-direction: row; margin: 0 -.4rem; }
+    .slot { padding: 0 .4rem; }
+    .node { min-height: 8.5rem; }
+    .h, .watch .fx.h, .hot.run .fx.h { display: none; }
+    .v:not(.fx), .watch .fx.v, .hot.run .fx.v { display: inline; }
+    .watch .fx.v { stroke: var(--muted); stroke-dasharray: 14 86; animation: travel 2.6s linear infinite; }
+    .hot.run .fx.v { stroke: var(--alert); stroke-dasharray: 6 6; animation: dash .5s linear infinite; }
+    .vault .foot { flex-direction: column; }
+    .live { display: block; }
+    #summary { text-align: left; font-size: 1.2rem; margin: .25rem 0; }
+    #timeline li { grid-template-columns: 1.5rem 1fr auto; font-size: 1rem; }
+    #timeline .chain { display: block; margin: 0; }
+    .tx { grid-column: 2 / -1; text-align: left; }
+    .demo { margin-left: 0; text-align: left; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before { animation: none !important; transition: none !important; }
+  }
 </style>
 
-<header><h1>Tripwire</h1><span id="badge" class="badge">…</span></header>
-<p class="tag">One suspicious transfer out of your wallet on Base Sepolia sweeps your vaults on other chains to cold storage.</p>
-<main id="cards"></main>
-<section><button id="steal">Simulate theft</button><span id="hint"></span></section>
-<section><h2>Live timeline</h2><ul id="timeline"></ul></section>
-<section><h2>Last recorded run</h2><ul id="last"></ul></section>
+<header><h1>Tripwire</h1><p class="tag">One suspicious transfer out of your wallet on Base Sepolia sweeps your vaults on other chains to cold storage.</p></header>
+<main>
+  <section><h2 class="vh">Cross-chain flow</h2><div id="flow"></div></section>
+  <section class="live"><h2>Live timeline</h2><p id="summary" role="status"></p><ul id="timeline"></ul></section>
+</main>
+<footer>
+  <section><h2>Last recorded run</h2><ul id="last"></ul></section>
+  <section class="demo"><button id="steal">Simulate theft</button><p id="hint"></p></section>
+</footer>
 
 <script type="module">
 import { createPublicClient, createWalletClient, custom, http, parseAbi, parseEther, formatEther, isAddressEqual } from 'https://esm.sh/viem@2.58.8'
@@ -124,38 +224,103 @@ async function pollVault(v) {
 }
 
 const fmt = x => x === undefined ? '…' : Number(formatEther(x)).toLocaleString('en-US', { maximumFractionDigits: 2 })
-const link = (base, tx) => `<a href="${base}${tx}" target="_blank" rel="noopener">${tx.slice(0, 10)}…</a>`
-const row = (label, e, base) => `<li class="${e ? 'done' : ''}"><span>${label}</span>
-  <span>${e ? (Math.max(0, e.t - s.trip.t) / 1000).toFixed(1) + ' s' : 'waiting…'}</span>
-  <span>${e?.tx ? link(base, e.tx) : ''}</span></li>`
+const link = (base, tx) => `<a class="mono" href="${base}${tx}" target="_blank" rel="noopener">${tx.slice(0, 10)}…</a>`
+const addr = (k, a) => `<a class="mono" href="${TX[k].replace('/tx/', '/address/')}${a}" title="${a}" target="_blank" rel="noopener">${a.slice(0, 6)}…${a.slice(-4)}</a>`
+const secs = e => (Math.max(0, e.t - s.trip.t) / 1000).toFixed(1) + ' s'
+const row = (label, chain, e, base, kind, active) => `<li class="${kind} ${e ? 'done' : active ? 'active' : ''}"><span class="dot" aria-hidden="true"></span>
+  <span>${label}<span class="chain">${chain}</span></span>
+  <span class="secs">${e ? secs(e) : active ? 'waiting…' : 'pending'}</span>
+  <span class="tx">${e?.tx ? link(base, e.tx) : ''}</span></li>`
+const wire = (id, a, b) => `<g id="${id}">` + [`M0,${a} C50,${a} 50,${b} 100,${b}`, `M${a},0 C${a},50 ${b},50 ${b},100`]
+  .map((p, i) => `<path class="${'hv'[i]}" d="${p}"/><path class="${'hv'[i]} fx" d="${p}" pathLength="100"/>`).join('') + '</g>'
+const wires = (cls, inner) => `<div class="link ${cls}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${inner}</svg></div>`
+const at = i => (i * 2 + 1) * 50 / d.vaults.length
 
+$('flow').innerHTML = `<article class="node" id="n-wallet"><h3>Watched wallet</h3><p class="chain">${NAMES[d.origin.chainId]}</p>
+    <p class="num"><span id="wallet">…</span> <small>tUSD</small></p>${addr(d.origin.chainId, d.wallet)}</article>
+  ${wires('', wire('w-in', 50, 50))}
+  <article class="node" id="n-tripwire"><h3>Tripwire</h3><p class="chain">Reactive Lasna</p>
+    <span id="badge" class="badge">…</span>
+    <p class="rule"><b>trips at ≥ <span id="min">…</span> tUSD</b><br>to a non-allowlisted address</p>${addr('lasna', d.tripwire)}</article>
+  ${wires('fork', d.vaults.map((v, i) => wire('w-vault-' + v.name, 50, at(i))).join(''))}
+  <div class="vaults">${d.vaults.map(v => `<div class="slot"><article class="node vault" id="n-${v.name}">
+    <div class="top"><h3>Vault</h3><span class="state" id="state-${v.name}">…</span></div><p class="chain">${NAMES[v.chainId]}</p>
+    <div class="foot"><p class="num" id="bal-${v.name}">…</p>${addr(v.chainId, v.vault)}</div></article></div>`).join('')}</div>
+  ${wires('fork', d.vaults.map((v, i) => wire('w-cold-' + v.name, at(i), 50)).join(''))}
+  <article class="node" id="n-cold"><div class="top"><h3>Cold storage</h3><span class="state" id="state-cold"></span></div>
+    <ul class="cold">${d.vaults.map(v => `<li id="row-${v.name}"><a href="${TX[v.chainId].replace('/tx/', '/address/')}${d.cold}" target="_blank" rel="noopener">${NAMES[v.chainId]}</a>
+      <b id="cold-${v.name}">…</b></li>`).join('')}</ul>${addr(d.vaults[0].chainId, d.cold)}</article>`
+
+const cls = (id, c) => $(id).setAttribute('class', c)
+function put(id, text) {
+  const el = $(id)
+  if (el.textContent === text) return
+  const first = el.textContent === '…'
+  el.textContent = text
+  if (first) return
+  el.classList.remove('flash')
+  void el.offsetWidth
+  el.classList.add('flash')
+}
+
+let shown
 function render() {
   if (s.armed !== undefined) {
     $('badge').textContent = s.armed ? 'ARMED' : 'TRIPPED'
     $('badge').className = 'badge ' + (s.armed ? 'armed' : 'tripped')
   }
-  $('cards').innerHTML = `<div class="card"><h2>Watched wallet · ${NAMES[d.origin.chainId]}</h2>
-    <div class="addr">${d.wallet}</div>
-    <div class="big">${fmt(s.walletBal)} tUSD</div>
-    <div class="sub">trips at ≥ ${fmt(s.threshold)} tUSD</div></div>` +
-    d.vaults.map(v => `<div class="card"><h2>Vault · ${NAMES[v.chainId]}</h2>
-    <div class="addr">${v.vault}</div>
-    <div class="big">${fmt(v.bal)}</div>
-    <div class="sub">cold storage: ${fmt(v.coldBal)}</div>
-    <div class="addr">${d.cold}</div></div>`).join('')
-  $('timeline').innerHTML = s.trip
-    ? row(`Transfer out on ${NAMES[d.origin.chainId]}`, { t: s.trip.t, tx: s.trip.hash }, TX[d.origin.chainId]) +
-      row('Tripwire reacted on Lasna', s.events.get('lasna' + BigInt(s.trip.hash)), TX.lasna) +
-      d.vaults.map(v => row(`Swept on ${NAMES[v.chainId]}`, s.events.get(v.name + BigInt(s.trip.hash)), TX[v.chainId])).join('')
-    : '<li><span>Watching for a transfer out of the wallet…</span></li>'
+  const t = s.trip
+  const ev = k => t && s.events.get(k + BigInt(t.hash))
+  const reacted = ev('lasna')
+  const swept = d.vaults.map(v => ev(v.name))
+  const done = reacted && swept.every(Boolean)
+  // Armed stays true for a moment after the transfer is seen, so only a re-arm after the disarm ends the trip view.
+  if (t && s.armed === false) t.fired = true
+  const live = t && !(s.armed && t.fired)
+  const tripped = s.armed === false
+  const fired = tripped || !!(live && reacted)
+
+  put('wallet', fmt(s.walletBal))
+  put('min', fmt(s.threshold))
+  cls('n-wallet', 'node' + (live ? ' hot' : ''))
+  cls('n-tripwire', 'node' + (fired ? ' hot' : ''))
+  cls('w-in', live || tripped ? 'hot' + (fired ? '' : ' run') : s.armed ? 'watch' : '')
+  let safe = 0
+  d.vaults.forEach((v, i) => {
+    const ok = live ? !!swept[i] && v.bal === 0n : tripped && v.bal === 0n && v.coldBal > 0n
+    const on = fired || ok
+    const busy = live && on && !ok
+    safe += ok
+    put('bal-' + v.name, fmt(v.bal))
+    put('cold-' + v.name, fmt(v.coldBal))
+    $('state-' + v.name).textContent = ok ? 'swept' : busy ? 'sweeping…' : v.bal === undefined ? '…' : v.bal > 0n ? 'holding' : 'empty'
+    cls('n-' + v.name, 'node vault' + (ok ? ' swept' : busy ? ' hot' : ''))
+    cls('w-vault-' + v.name, on ? 'hot' + (busy ? ' run' : '') : '')
+    cls('w-cold-' + v.name, ok ? 'safe' : '')
+    cls('row-' + v.name, ok ? 'safe' : '')
+  })
+  cls('n-cold', 'node' + (safe === d.vaults.length ? ' safe' : ''))
+  $('state-cold').textContent = safe === d.vaults.length ? 'funds safe' : ''
+
+  const sum = !t ? '' : done
+    ? `All vaults swept in ${secs({ t: Math.max(...swept.map(e => e.t)) })}`
+    : 'Trip detected, sweeping vaults…'
+  if ($('summary').textContent !== sum) $('summary').textContent = sum
+  cls('summary', done ? 'safe' : 'hot')
+  const html = t
+    ? row('Transfer out', NAMES[d.origin.chainId], { t: t.t, tx: t.hash }, TX[d.origin.chainId], '') +
+      row('Tripwire reacted', 'Reactive Lasna', reacted, TX.lasna, '', true) +
+      d.vaults.map((v, i) => row('Vault swept', NAMES[v.chainId], swept[i], TX[v.chainId], 'sweep', fired)).join('')
+    : '<li class="idle"><span class="dot" aria-hidden="true"></span><span>Watching for a transfer out of the wallet…</span></li>'
+  // Rewriting unchanged rows every tick would restart the spinner.
+  if (html !== shown) $('timeline').innerHTML = shown = html
 }
 
 const f = d.firstTrip
-if (f) $('last').innerHTML =
-  `<li><span>Transfer out on ${NAMES[d.origin.chainId]}</span><span></span><span>${link(TX[d.origin.chainId], f.origin)}</span></li>
-   <li><span>Tripwire reacted on Lasna</span><span></span><span>${link(TX.lasna, f.reactive)}</span></li>` +
-  d.vaults.map(v => `<li><span>Swept on ${NAMES[v.chainId]}</span><span>${f.sweeps[v.name].seconds} s</span>
-    <span>${link(TX[v.chainId], f.sweeps[v.name].tx)}</span></li>`).join('')
+const past = (label, chain, base, tx, seconds) => `<li><span>${label}${seconds === undefined ? '' : ` · ${seconds} s`}</span><span class="chain">${chain}</span>${link(base, tx)}</li>`
+if (f) $('last').innerHTML = past('Transfer out', NAMES[d.origin.chainId], TX[d.origin.chainId], f.origin) +
+  past('Tripwire reacted', 'Reactive Lasna', TX.lasna, f.reactive) +
+  d.vaults.map(v => past('Vault swept', NAMES[v.chainId], TX[v.chainId], f.sweeps[v.name].tx, f.sweeps[v.name].seconds)).join('')
 
 if (window.ethereum) {
   $('steal').onclick = async () => {
