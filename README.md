@@ -46,7 +46,7 @@ Contracts use the Omni API from [`reactive-lib-omni`](https://github.com/Reactiv
 
 ## The loop on-chain
 
-Two full runs. In each, the wallet sent 500 tUSD to `0x…dEaD` with a 100 tUSD threshold, and both vaults sent their 1,000 tUSD to the cold address.
+Four full runs. In each, the wallet sent 500 tUSD to `0x…dEaD` with a 100 tUSD threshold, and both vaults sent their 1,000 tUSD to the cold address.
 
 **Run 1** (seconds from block timestamps)
 
@@ -66,9 +66,27 @@ Two full runs. In each, the wallet sent 500 tUSD to `0x…dEaD` with a 100 tUSD 
 | Vault swept | Unichain Sepolia | 5.9 | [`0x11a2fc68…`](https://sepolia.uniscan.xyz/tx/0x11a2fc688540eb71109bdf2df0d708f5e52ee875c548839622bc570af44638ee) |
 | Vault swept | Ethereum Sepolia | 20.1 | [`0x83364f85…`](https://sepolia.etherscan.io/tx/0x83364f856fde34ca985204ea0b4bcc6ef500dea30c77151edfa5033ff838eb95) |
 
-Unichain lands in 3 to 6 seconds. Ethereum Sepolia has 12-second blocks, so its sweep took 6 seconds in one run and 20 in the other.
+**Run 3** (page timing; the wallet first sent 500 tUSD to the allowlisted cold address, which tripped nothing)
 
-Each trip cost about 0.016 lREACT on Lasna. Each vault paid its own callback fee, about 0.0000002 ETH.
+| Step | Chain | Seconds | Transaction |
+|---|---|---|---|
+| Transfer out | Base Sepolia | 0 | [`0x2dcf1c7c…`](https://sepolia.basescan.org/tx/0x2dcf1c7cb3daa2d5d141d16eec95249e8b7360740e56f205cc5c721cbca2a6bc) |
+| Tripwire reacted | Lasna | 2.2 | [`0xf3ede154…`](https://lasna.reactscan.net/tx/0xf3ede1549f2090c4369f13ec6866dfcb5630438f619e7f94abf3f247e88d9a82) |
+| Vault swept | Unichain Sepolia | 4.0 | [`0x3ee439f6…`](https://sepolia.uniscan.xyz/tx/0x3ee439f6de34dd2ec7bd1b681f8da343d1ab281607e51a1d829f7796b725c472) |
+| Vault swept | Ethereum Sepolia | 6.0 | [`0x93134d43…`](https://sepolia.etherscan.io/tx/0x93134d43e19140d9bde9087c5782c263f14821a3b1c922ed908e44bd2338de5a) |
+
+**Run 4** (page timing, same allowlisted transfer first; the page saw the transfer and the reaction in one poll)
+
+| Step | Chain | Seconds | Transaction |
+|---|---|---|---|
+| Transfer out | Base Sepolia | 0 | [`0x370e8133…`](https://sepolia.basescan.org/tx/0x370e813370bf94d5d9c4c340ebc44c8352e6da1f21bb63755d3bae6ea1848e18) |
+| Tripwire reacted | Lasna | 0.0 | [`0xa89cf641…`](https://lasna.reactscan.net/tx/0xa89cf641bd00a65e0372048638f70aac215af77a43ae6585ce81fd4580dbec05) |
+| Vault swept | Unichain Sepolia | 1.8 | [`0x648a0de5…`](https://sepolia.uniscan.xyz/tx/0x648a0de52bdfea53a019973d1f04bd895c26fecafad3d1a98169ef201cea2f22) |
+| Vault swept | Ethereum Sepolia | 12.2 | [`0xfee1bb17…`](https://sepolia.etherscan.io/tx/0xfee1bb176c7aff55f56f8d0c84314ff24012c7af7c97acb1288e812a0ab83cfb) |
+
+Unichain lands in 2 to 6 seconds. Ethereum Sepolia has 12-second blocks, and its sweep took between 6 and 20 seconds.
+
+Each trip cost about 0.016 lREACT on Lasna. A transfer that Tripwire ignores still costs about 0.012 lREACT, because Reactive Network bills each `react()` call. Each vault paid its own callback fee, about 0.0000002 ETH.
 
 ## Limits
 
